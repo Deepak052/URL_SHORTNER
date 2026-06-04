@@ -8,6 +8,7 @@ export function generateShortCode() {
 }
 
 export function generateShortUrl(shortCode) {
-  const baseUrl = process.env.BASE_URL || "http://localhost:8000";
+  const baseUrl =
+    process.env.BASE_URL || "https://trimly-api-hs38.onrender.com";
   return `${baseUrl}/${shortCode}`;
 }

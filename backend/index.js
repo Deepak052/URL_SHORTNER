@@ -22,10 +22,17 @@ const app = express();
 app.use(helmetLib({
   contentSecurityPolicy: false,
 }));
-app.use(cors({
-  origin: ["http://localhost:5173", "http://localhost:8000"],
-  credentials: true,
-}));
+app.use(
+  cors({
+    origin: [
+      "http://localhost:5173",
+      "http://localhost:8000",
+      "https://trimly-api-hs38.onrender.com",
+      "https://trimlyapi.netlify.app/",
+    ],
+    credentials: true,
+  }),
+);
 app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
