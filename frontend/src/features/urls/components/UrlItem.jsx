@@ -14,9 +14,10 @@ import {
   ExternalLink,
   Edit2,
   Clock,
+  QrCode,
 } from "lucide-react";
 
-export default function UrlItem({ item, onEditClick }) {
+export default function UrlItem({ item, onEditClick, onQRClick }) {
   const dispatch = useDispatch();
   const activeAnalytics = useSelector((state) => state.analytics.current);
   const [copied, setCopied] = useState(false);
@@ -149,6 +150,14 @@ export default function UrlItem({ item, onEditClick }) {
           title="Edit Link Details"
         >
           <Edit2 className="h-4 w-4" />
+        </button>
+
+        <button
+          onClick={() => onQRClick(item)}
+          className="p-2 bg-slate-950/60 hover:bg-slate-900 text-slate-400 hover:text-indigo-400 border border-slate-900 rounded-xl transition-all cursor-pointer"
+          title="QR Code Studio"
+        >
+          <QrCode className="h-4 w-4" />
         </button>
 
         <button

@@ -73,7 +73,12 @@ export function hashPassword(password) {
   return crypto.createHash("sha256").update(password + IP_SALT).digest("hex");
 }
 
-export const createShortUrlService = async (originalUrl, customAlias = null, expirationDate = null, title = null, password = null) => {
+export const createShortUrlService = async (originalUrl, customAlias = null, expirationDate = null, title = null, password = null, userId = null) => {
+  // Premium feature authorization check
+  if (!userId && (customAlias || expirationDate || password || title)) {
+    throw new AppError("Advanced features (title, alias, expiration, and password locks) are premium features. Please sign in to unlock them.", 403);
+  }
+
   const sanitizedUrl = sanitizeUrl(originalUrl);
   
   if (!isValidUrl(sanitizedUrl)) {
@@ -130,6 +135,7 @@ export const createShortUrlService = async (originalUrl, customAlias = null, exp
     expirationDate: parsedExpiration,
     title: title || null,
     password: hashedPassword,
+    userId: userId || null,
   });
 
   return url;
@@ -170,12 +176,27 @@ export const getOriginalUrlService = async (shortCode, clientIp = null, referer 
   return url.originalUrl;
 };
 
-export const updateUrlService = async (shortCode, updateData) => {
+export const updateUrlService = async (shortCode, updateData, userId = null) => {
   const { originalUrl, expirationDate, isActive, title, password } = updateData;
   
   const url = await Url.findOne({ shortUrl: shortCode });
   if (!url) {
     throw new AppError("Short URL not found", 404);
+  }
+
+  // Ownership verification: If the URL has an owner, verify the current user is that owner
+  if (url.userId && String(url.userId) !== String(userId)) {
+    throw new AppError("You are not authorized to update this link.", 403);
+  }
+
+  // Premium features authorization check for updates
+  if (!userId && (expirationDate !== undefined || title !== undefined || password !== undefined)) {
+    throw new AppError("Advanced options are premium features. Please sign in to unlock them.", 403);
+  }
+
+  // Auto-adopt link if updated by a logged-in user and currently anonymous
+  if (userId && !url.userId) {
+    url.userId = userId;
   }
 
   if (originalUrl !== undefined) {
@@ -220,11 +241,18 @@ export const updateUrlService = async (shortCode, updateData) => {
   return url;
 };
 
-export const deleteUrlService = async (shortCode) => {
-  const url = await Url.findOneAndDelete({ shortUrl: shortCode });
+export const deleteUrlService = async (shortCode, userId = null) => {
+  const url = await Url.findOne({ shortUrl: shortCode });
   if (!url) {
     throw new AppError("Short URL not found", 404);
   }
+
+  // Ownership verification: If the URL has an owner, verify the current user is that owner
+  if (url.userId && String(url.userId) !== String(userId)) {
+    throw new AppError("You are not authorized to delete this link.", 403);
+  }
+
+  await Url.deleteOne({ shortUrl: shortCode });
   
   redirectCache.delete(shortCode);
   
@@ -308,8 +336,19 @@ export const getAnalyticsService = async (shortCode) => {
   };
 };
 
-export const getBatchUrlsService = async (shortCodes) => {
+export const getBatchUrlsService = async (shortCodes, userId = null) => {
   const urls = await Url.find({ shortUrl: { $in: shortCodes } });
+  
+  if (userId) {
+    // Proactively adopt any anonymous links in this batch
+    for (const url of urls) {
+      if (!url.userId) {
+        url.userId = userId;
+        await url.save();
+      }
+    }
+  }
+
   return urls.map((url) => ({
     id: url._id,
     title: url.title,
@@ -344,4 +383,21 @@ export const verifyPasswordService = async (shortCode, enteredPassword, clientIp
   }
   logClickAnalytics(url._id, shortCode, clientIp, referer, userAgentString);
   return url.originalUrl;
+};
+
+export const getMyLinksService = async (userId) => {
+  const urls = await Url.find({ userId }).sort({ createdAt: -1 });
+  return urls.map((url) => ({
+    id: url._id,
+    title: url.title,
+    originalUrl: url.originalUrl,
+    shortCode: url.shortUrl,
+    shortUrl: generateShortUrl(url.shortUrl),
+    isActive: url.isActive,
+    hitCount: url.hitCount,
+    expirationDate: url.expirationDate,
+    hasPassword: !!url.password,
+    createdAt: url.createdAt,
+    lastAccessedAt: url.lastAccessedAt,
+  }));
 };

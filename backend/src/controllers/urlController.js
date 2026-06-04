@@ -6,6 +6,7 @@ import {
   getAnalyticsService,
   getBatchUrlsService,
   verifyPasswordService,
+  getMyLinksService,
 } from "../services/urlService.js";
 import { generateShortUrl } from "../utils/generateShortCode.js";
 import { Url } from "../models/urlModel.js";
@@ -21,7 +22,8 @@ export const createShortUrl = async (req, res, next) => {
       });
     }
 
-    const url = await createShortUrlService(originalUrl, customAlias, expirationDate, title, password);
+    const userId = req.user?.id || null;
+    const url = await createShortUrlService(originalUrl, customAlias, expirationDate, title, password, userId);
     const absoluteShortUrl = generateShortUrl(url.shortUrl);
 
     return res.status(201).json({
@@ -127,8 +129,9 @@ export const updateShortUrl = async (req, res, next) => {
   try {
     const { shortCode } = req.params;
     const { originalUrl, expirationDate, isActive, title, password } = req.body;
+    const userId = req.user?.id || null;
 
-    const url = await updateUrlService(shortCode, { originalUrl, expirationDate, isActive, title, password });
+    const url = await updateUrlService(shortCode, { originalUrl, expirationDate, isActive, title, password }, userId);
     const absoluteShortUrl = generateShortUrl(url.shortUrl);
 
     return res.status(200).json({
@@ -154,8 +157,9 @@ export const updateShortUrl = async (req, res, next) => {
 export const deleteShortUrl = async (req, res, next) => {
   try {
     const { shortCode } = req.params;
+    const userId = req.user?.id || null;
 
-    await deleteUrlService(shortCode);
+    await deleteUrlService(shortCode, userId);
 
     return res.status(200).json({
       success: true,
@@ -214,8 +218,22 @@ export const getBatchUrls = async (req, res, next) => {
       });
     }
 
-    const urls = await getBatchUrlsService(shortCodes);
+    const userId = req.user?.id || null;
+    const urls = await getBatchUrlsService(shortCodes, userId);
 
+    return res.status(200).json({
+      success: true,
+      data: urls,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getMyLinks = async (req, res, next) => {
+  try {
+    // req.user is guaranteed by requireAuth middleware
+    const urls = await getMyLinksService(req.user.id);
     return res.status(200).json({
       success: true,
       data: urls,

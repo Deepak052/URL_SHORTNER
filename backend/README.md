@@ -1,27 +1,42 @@
 # Trimly Backend - API & Services Documentation
 
-The backend engine of Trimly is built on **Node.js**, **Express**, and **Mongoose (MongoDB)**. It features a layer-based structure (Routing -> Controllers -> Services -> Models) to handle URL shortening, custom routing/aliases, expiration checks, click log tracking, rate limiting, and password gate authorization.
+The backend engine of Trimly is built on **Node.js**, **Express**, and **Mongoose (MongoDB)**. It features a layered architecture (Routing -> Controllers -> Services -> Models) to handle URL shortening, user authentication, session management, rate limiting, and password gate authorization.
 
 ---
 
 ## Technical Features
 
-1. **Caching Engine**: Redirection paths are cached in-memory using a lightweight cache helper. On URL updates or deletions, the cache is automatically invalidated to maintain data consistency.
-2. **Native Cryptographic Hashing**: Locked link passwords are secure by salting and hashing using Node's native `crypto` module (SHA-256 algorithm). No cleartext passwords are saved in the database.
-3. **Aggregated Analytics**: Uses MongoDB's `$group` and `$sort` aggregation pipelines to compute visitor operating systems, browsers, referrers, and device category counts in real time.
-4. **Geo/Agent Parse**: Analyzes client headers (`User-Agent` and `Referer`) to track visitor browsers, device families (e.g., Mobile vs Desktop), and originating host domains.
-5. **Robust Error Handler**: Implements a centralized Express error middleware using a custom `AppError` class, converting MongoDB validation or duplicate key errors into human-readable messages.
+1. **Secure Session Engine (HTTPOnly Cookies)**: Authenticates user sessions using signed JSON Web Tokens (JWT) stored in secure, `httpOnly`, `sameSite: "lax"` cookies named `token`. This completely blocks client-side scripts from reading the token, preventing XSS-based hijacking.
+2. **Google OAuth Token Validation**: Integrates `google-auth-library` to securely verify ID Token credentials returned from the Google Identity Services client. 
+3. **Caching Engine**: Redirection paths are cached in-memory. On URL updates or deletions, the cache is invalidated to maintain data consistency.
+4. **Native Cryptographic Hashing**: Locked link passwords are secured by salting and hashing using Node's native `crypto` module (SHA-256 algorithm). No cleartext passwords are saved in the database.
+5. **Aggregated Analytics**: Uses MongoDB's `$group` and `$sort` aggregation pipelines to compute visitor operating systems, browsers, referrers, and device category counts in real time.
+6. **Geo/Agent Parse**: Analyzes client headers (`User-Agent` and `Referer`) to track visitor browsers, device families (e.g. Mobile vs Desktop), and originating host domains.
+7. **Robust Error Handler**: Implements Express error middleware using a custom `AppError` class, converting MongoDB validation or duplicate key errors into human-readable messages.
 
 ---
 
 ## Database Schemas
 
-### 1. URL Schema (`Url`)
-Tracks the shortcode, original destination URL, expiration date, active state, custom title, and password hash:
+### 1. User Schema (`User`)
+Stores account information and identifiers for local and Google OAuth accounts:
+```javascript
+{
+  name: { type: String, required: true },
+  email: { type: String, required: true, unique: true, index: true },
+  password: { type: String, default: null }, // hashed (null for Google accounts)
+  avatar: { type: String, default: null },   // picture URL from Google
+  googleId: { type: String, default: null, unique: true, sparse: true }
+}
+```
+
+### 2. URL Schema (`Url`)
+Tracks the shortcode, original destination URL, owner ID, expiration date, active state, custom title, and password hash:
 ```javascript
 {
   originalUrl: { type: String, required: true },
   shortUrl: { type: String, required: true, unique: true, index: true },
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
   hitCount: { type: Number, default: 0 },
   isActive: { type: Boolean, default: true },
   title: { type: String, default: null },
@@ -32,7 +47,7 @@ Tracks the shortcode, original destination URL, expiration date, active state, c
 ```
 *Index: `{ shortUrl: 1, isActive: 1 }` for faster redirections.*
 
-### 2. Click Analytics Schema (`ClickAnalytics`)
+### 3. Click Analytics Schema (`ClickAnalytics`)
 Logs metadata for every hit:
 ```javascript
 {
@@ -60,9 +75,10 @@ Logs metadata for every hit:
    ```env
    PORT=8000
    MONGO_URL=your_mongodb_connection_string
-   BASE_URL=http://localhost:8000
    NODE_ENV=development
+   JWT_SECRET=your_custom_jwt_secret
    IP_SALT=custom_unique_hash_salt
+   GOOGLE_CLIENT_ID=your_google_oauth_client_id
    ```
 3. Start the application:
    - **Development**: `npm run dev` (starts nodemon auto-restart)
@@ -72,11 +88,19 @@ Logs metadata for every hit:
 
 ## API Endpoints List
 
-### URL Management
-- `POST /api/url/shorten` - Shorten a URL. Supported inputs: `originalUrl` (required), `customAlias`, `expirationDate`, `title`, and `password`.
-- `PUT /api/url/:shortCode` - Update destination URL, active status, expiration date, title, or set/clear password.
-- `DELETE /api/url/:shortCode` - Deletes the link mapping and cleans up all associated visitor logs.
-- `POST /api/url/batch` - Fetch up-to-date click counts and active states for a list of shortcodes. Used during frontend load.
+### Authentication (`/api/auth/*`)
+- `POST /api/auth/register` - Create a new local account. Parameters: `name`, `email`, `password`. Sets session cookie.
+- `POST /api/auth/login` - Sign in using credentials. Parameters: `email`, `password`. Sets session cookie.
+- `POST /api/auth/google` - Sign in / sign up using Google Identity. Parameters: `credential` (JWT). Sets session cookie.
+- `POST /api/auth/logout` - Clears the session cookie.
+- `GET /api/auth/me` - Validates the session cookie and returns the active user profile (if logged in).
+
+### URL Management (`/api/url/*`)
+- `POST /api/url/shorten` - Shorten a URL. If logged in, links the URL to the account. If logged out, options like custom alias, expiration, title, and password are blocked.
+- `PUT /api/url/:shortCode` - Update destination URL, active status, expiration date, title, or set/clear password. Blocks unauthorized edits.
+- `DELETE /api/url/:shortCode` - Deletes the link mapping. Blocks unauthorized deletions.
+- `POST /api/url/batch` - Synchronizes clicks count and active states for a batch of shortcodes. Adopts anonymous links into the profile if the user just logged in.
+- `GET /api/url/my-links` - Fetches all links associated with the logged-in user profile. (Requires login).
 
 ### Verification & Redirection
 - `GET /:shortCode` - Redirection redirect gateway. Performs checks:
@@ -86,10 +110,10 @@ Logs metadata for every hit:
 - `POST /api/url/verify-password/:shortCode` - Validates the password, registers analytics, and returns the target original URL.
 
 ### Analytics
-- `GET /api/url/analytics/:shortCode` - Fetches metric data for a short link:
-  - Total clicks.
-  - Browser distribution count.
-  - Device distribution count (e.g. Mobile, Desktop).
-  - Operating System shares.
-  - Referrer domains.
-  - 30-day daily click volumes.
+- `GET /api/url/analytics/:shortCode` - Fetches metrics distribution (OS, Browser, Device, Referrers, and 30-day timeline chart) for a short link.
+
+---
+
+## Deployment Guide
+
+For detailed step-by-step instructions on deploying the backend to production, please refer to the main [DEPLOYMENT.md](../DEPLOYMENT.md) guide in the repository root.

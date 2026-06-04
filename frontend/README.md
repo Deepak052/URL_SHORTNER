@@ -1,6 +1,6 @@
 # Trimly Frontend - React & Redux UI Documentation
 
-The client dashboard of Trimly is designed as a single-page application built on **React 19**, **Redite/Redux Toolkit**, and styled using **Tailwind CSS v4**'s utility framework. The frontend is organized into a modular **Feature-Based Architecture** to keep the project clean, scalable, and easy to maintain.
+The client dashboard of Trimly is designed as a single-page application built on **React 19**, **Redux Toolkit**, and styled using **Tailwind CSS v4**'s utility framework. The frontend is organized into a modular **Feature-Based Architecture** to keep the project clean, scalable, and easy to maintain.
 
 ---
 
@@ -15,15 +15,26 @@ src/
   │       ├── Alert.jsx       # Floating error and validation banners
   │       ├── Button.jsx      # Glowing primary/secondary buttons with spin loaders
   │       ├── Input.jsx       # Input fields supporting show/hide password buttons
-  │       └── Modal.jsx       # Centered popups with viewport locks
+  │       ├── Modal.jsx       # Centered popups with viewport locks
+  │       └── Toast.jsx       # Custom stacked floating toast notification alert
+  │
+  ├── context/
+  │   └── NotificationContext.jsx # Toast Provider Context exposing showNotification
   │
   ├── features/
+  │   ├── auth/               # User Authentication Feature
+  │   │   ├── components/
+  │   │   │   ├── LoginModal.jsx  # Credentials form & Google GIS capsule button
+  │   │   │   └── SignupModal.jsx # Register credentials form
+  │   │   └── authSlice.js        # Auth session slice and checkSession thunks
+  │   │
   │   ├── urls/               # Link Directory Feature
   │   │   ├── components/
-  │   │   │   ├── UrlForm.jsx       # Main shortener layout with Options drawer
-  │   │   │   ├── UrlItem.jsx       # Link list row for metrics and actions
-  │   │   │   ├── UrlList.jsx       # Container coordinating tab filter logic
-  │   │   │   └── UrlEditModal.jsx  # Edit destination, title, expiration, and password locks
+  │   │   │   ├── UrlForm.jsx       # Shortening form with premium blur lock overlays
+  │   │   │   ├── UrlItem.jsx       # Link row for action buttons & QR studio button
+  │   │   │   ├── UrlList.jsx       # Tabbed filter list with Sync indicators
+  │   │   │   ├── UrlEditModal.jsx  # Edit destination, title, expiration, and password locks
+  │   │   │   └── QRStudioModal.jsx # Color picker customization modal
   │   │   └── urlSlice.js         # Redux Async Thunks (create, update, delete, sync)
   │   │
   │   └── analytics/          # Metrics Dashboard Feature
@@ -42,8 +53,8 @@ src/
   ├── store/
   │   └── store.js            # Combined Redux Toolkit store configurations
   │
-  ├── App.jsx                 # Routing mappings
-  └── main.jsx                # core mounting
+  ├── App.jsx                 # Global context provider & Routing mappings
+  └── main.jsx                # DOM mounting entry point
 ```
 
 ---
@@ -51,30 +62,35 @@ src/
 ## State Management (Redux)
 
 ### 1. `urlSlice.js`
-- **Initial State**: Loads the user's previously generated links array from the browser's `localStorage` to allow instant, offline-first dashboard loads.
+- **Initial State**: Loads the user's previously generated links array from `localStorage` (only when logged out).
+- **Session Privacy Integration**: 
+  - If logged in, `localStorage` is completely cleared (`localStorage.removeItem("shortened_links")`) to prevent account data leakage.
+  - On login, any temporary local links are automatically synced/adopted into the database profile, and the local cache is cleared.
+  - On logout, the Redux store is fully reset and browser cache is cleared.
 - **Thunks**:
   - `shortenUrl`: Calls the backend API and prepends the new link to the directory list.
-  - `updateUrl`: Updates fields (title, URL, active state, expiration, password) and syncs local storage.
+  - `updateUrl`: Updates fields (title, URL, active state, expiration, password).
   - `deleteUrl`: Deletes the item locally and sends a request to clean up server data.
-  - `fetchBatchUrls`: Executes on mount. Sends a list of local shortcodes to the server to synchronize click counts and active states. If a link has been deleted from the database in the meantime, it filters it out from the client's storage.
+  - `fetchBatchUrls`: Synchronizes clicks count and active states for a batch of shortcodes.
+  - `fetchMyLinks`: Loads all links associated with the logged-in user profile from the database.
 
-### 2. `analyticsSlice.js`
-- Manages loading state and holds the visitor statistics payload for the currently selected short link.
+### 2. `authSlice.js`
+- Tracks the currently logged-in user context.
+- Handles registration, credentials login, Google Login credential verification, checking session state, and secure logout.
 
 ---
 
-## Key Custom Components
+## Key Custom Features
 
-### 1. Clicks Timeline Chart (`ClicksTimeline.jsx`)
-A lightweight, custom SVG-based Area Chart.
-- Plots data coordinates on a `viewBox` dynamically, scaling vertical points relative to the peak clicks recorded over the last 30 days.
-- Colored with rich purple-indigo gradients and features hover markers showing precise dates and counts.
+### 1. Freemium Blur Lock
+- For guest users, the QR Code images in both the shortening result card and the QR Studio modal are rendered with a **CSS blur filter** (`blur-[4px]` and `blur-[6px]`) and overlayed with a **pulsing Lock icon**, making them unscannable and unscreenshottable.
+- Clicking the locked QR code or attempting to download/share it immediately triggers a sliding premium toast notification and opens the Sign In modal.
 
-### 2. Lock screen Prompt (`PasswordPage.jsx`)
-A secure gateway page that mounts when visitors load a password-protected link:
-- Collects the visitor's password.
-- Submits it to `POST /api/url/verify-password/:shortCode`.
-- On success, the API yields the destination URL and the browser relocates the visitor.
+### 2. QR Code Studio (`QRStudioModal.jsx`)
+- Premium users can open the QR Studio Modal to view the QR Code, select from a palette of custom branding colors (Indigo, Emerald, Rose, Amber, Sky Blue), download the QR, or share it via the native share sheet.
+
+### 3. Global Notification Provider
+- An in-house global notification hook (`useNotification`) managing multiple stacked slide-in toast notifications. Provides styled indicators for success, warning, info, and custom premium-exclusive warnings with actions (e.g. "Sign In Now").
 
 ---
 
@@ -84,13 +100,23 @@ A secure gateway page that mounts when visitors load a password-protected link:
    ```bash
    npm install
    ```
-2. Start the development server:
+2. Configure `.env`:
+   ```env
+   VITE_GOOGLE_CLIENT_ID=your_google_oauth_client_id
+   ```
+3. Start the development server:
    ```bash
    npm run dev
    ```
    *The server runs on `http://localhost:5173`. General APIs point to `/api/*` and are proxied to port 8000 via Vite's proxy configurations.*
-3. Build the production build:
+4. Build the production bundle:
    ```bash
    npm run build
    ```
-   *Compiles the frontend assets into `/frontend/dist` for direct hosting from the backend.*
+   *Compiles the frontend assets into `/frontend/dist`. Also generates `/dist/_redirects` which handles client-side SPA routing redirection on Netlify.*
+
+---
+
+## Deployment Guide
+
+For detailed step-by-step instructions on deploying the frontend to production, please refer to the main [DEPLOYMENT.md](../DEPLOYMENT.md) guide in the repository root.

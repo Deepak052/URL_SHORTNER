@@ -1,19 +1,23 @@
 # Trimly - Production Ready URL Shortener
 
-Trimly is a feature-rich, high-performance URL shortener application engineered with a clean **feature-based React/Redux frontend** and a robust **Node/Express/MongoDB backend**. The project features advanced options such as custom aliases, date expirations, access password protection, custom titles, and real-time visitor analytics.
+Trimly is a feature-rich, high-performance URL shortener application engineered with a clean **feature-based React/Redux frontend** and a robust **Node/Express/MongoDB backend**. The project features advanced options such as custom aliases, date expirations, access password protection, custom titles, user session management, and real-time visitor analytics.
 
 ---
 
 ## Key Features
 
-- **Custom Link Titles**: Tag your shortened links with descriptive metadata for organized dashboards and campaign tracking.
+- **User Accounts & Secure Session (Local & Google OAuth)**: Secure email registration/login, alongside one-tap Google Identity Sign-In. Utilizes secure, HTTPOnly JWT session cookies to prevent XSS attacks.
+- **Freemium Feature Gate**: Advanced options (custom aliases, password locks, expirations, titles) are reserved for signed-in accounts. Features are styled as previewable but locked in the UI.
+- **Interactive QR Code Studio**: Instantly generates theme-matched QR codes for shortened links. Premium users can choose from a palette of custom branding colors and share QR codes via native sharing sheets. Guest QR codes are blurred/locked to encourage sign-ups.
+- **Privacy-First Data Segregation**: Local storage only saves anonymous guest links, which are automatically migrated to your database profile on login. Logging out completely resets the Redux store and clears browser history caches to prevent leaks in shared environments.
+- **Storage Capacity Capping**: Guest link history is strictly capped to the latest 10 links, preventing local storage bloat.
+- **Descriptive Link Titles**: Tag your shortened links with descriptive metadata for organized dashboards and campaign tracking.
 - **Custom Short Aliases**: Choose personalized, readable short codes (e.g. `/promo-2026`) instead of randomly generated hashes.
 - **Expiration Dates**: Configure links to self-deactivate after a specified date and time.
 - **Access Password Protection**: Lock redirects behind a secure password gate. Passwords are salted and hashed on the server using Node's native `crypto` module.
 - **Dynamic 30-Day Clicks Timeline**: A responsive, pure SVG area chart plotting peak traffic and daily click metrics over the past 30 days.
-- **Sync Startup Optimization**: On dashboard load, the client polls active states and clicks for all user links stored in local storage in a single batch query.
 - **Visitor Metrics Tracking**: Aggregates visitor distribution parameters including Referrers, Browsers, and Devices (Desktop vs Mobile).
-- **IP-Based Rate Limiting**: Protects shortening, deletion, and redirect endpoints using `express-rate-limit` to prevent denial-of-service and bruteforce operations.
+- **IP-Based Rate Limiting**: Protects shortening, deletion, and redirect endpoints using `express-rate-limit` to prevent denial-of-service and brute force operations.
 - **Custom Inactive Landing Screen**: Displays user-friendly, responsive screens for expired or disabled links rather than raw API JSON outputs.
 
 ---
@@ -31,17 +35,21 @@ backend/
   │   │   └── db.js               # MongoDB connection handler
   │   │
   │   ├── models/
-  │   │   ├── urlModel.js         # Mongoose schema for shortcodes, titles, and password hashes
+  │   │   ├── userModel.js        # Mongoose schema for User profiles
+  │   │   └── urlModel.js         # Mongoose schema for shortcodes, titles, and password hashes
   │   │   └── analyticsModel.js   # Mongoose schema for visitor clicks log
   │   │
   │   ├── controllers/
+  │   │   ├── authController.js   # User registration, login, session validation endpoints
   │   │   └── urlController.js    # Express route request handlers
   │   │
   │   ├── services/
+  │   │   ├── authService.js      # Password salting/hashing & Google token verification
   │   │   ├── urlService.js       # Business logic (hashing, nanoid generation, DB filters)
   │   │   └── cacheService.js     # Redirection local cache logic
   │   │
   │   ├── middleware/
+  │   │   ├── authMiddleware.js   # optionalAuth and requireAuth JWT session guards
   │   │   ├── rateLimiter.js      # API call frequency controls
   │   │   └── errorHandler.js     # Centralized app error handling
   │   │
@@ -49,7 +57,7 @@ backend/
   │       ├── generateShortCode.js # Nanoid shortcode builder
   │       └── urlValidator.js     # URL sanitization and regex validation
   │
-  ├── index.js                    # Server startup script and built frontend static hosting
+  ├── index.js                    # Server startup script (loads env variables at line 1)
   └── .env                        # Environment configurations
 ```
 
@@ -62,16 +70,27 @@ frontend/src/
   │       ├── Alert.jsx           # Floating warning and validation banners
   │       ├── Button.jsx          # Primary, secondary, and disabled-loader layouts
   │       ├── Input.jsx           # Form controls with password visibility toggles
-  │       └── Modal.jsx           # Center popups with viewport locks
+  │       ├── Modal.jsx           # Center popups with viewport locks
+  │       └── Toast.jsx           # Stacked, floating toast notification items
+  │
+  ├── context/
+  │   └── NotificationContext.jsx # Global Toast Notifications hook provider
   │
   ├── features/
+  │   ├── auth/                   # Authentication Feature
+  │   │   ├── components/
+  │   │   │   ├── LoginModal.jsx  # Sign-in drawer with credentials and Google GSI
+  │   │   │   └── SignupModal.jsx # Profile creation form
+  │   │   └── authSlice.js        # Auth state slice, registration/login thunks
+  │   │
   │   ├── urls/                   # Link Directory Feature
   │   │   ├── components/
-  │   │   │   ├── UrlForm.jsx       # Shortening form with Advanced Settings drawer
-  │   │   │   ├── UrlItem.jsx       # Single list entry displaying badges and action buttons
-  │   │   │   ├── UrlList.jsx       # tabbed filters container
-  │   │   │   └── UrlEditModal.jsx  # Edit destination, title, expiration, and password locks
-  │   │   └── urlSlice.js         # URL Redux async thunks and mutations
+  │   │   │   ├── UrlForm.jsx       # Shortening form with Premium Lock overlays
+  │   │   │   ├── UrlItem.jsx       # Click stats row with QR Studio button
+  │   │   │   ├── UrlList.jsx       # Tabbed filters container with sync indicators
+  │   │   │   ├── UrlEditModal.jsx  # Edit destination, title, expiration, and password locks
+  │   │   │   └── QRStudioModal.jsx # Large-screen preview, styling picker, and sharing triggers
+  │   │   └── urlSlice.js         # URL Redux async thunks, storage logic, and auth sync
   │   │
   │   └── analytics/              # Analytics Dashboard Feature
   │       ├── components/
@@ -83,13 +102,13 @@ frontend/src/
   │
   ├── pages/
   │   ├── DashboardPage.jsx       # Primary grid assembly page
-  │   └── PasswordPage.jsx        # Lock prompt screen for password-protected links
+  │   ├── PasswordPage.jsx        # Lock prompt screen for password-protected links
   │   └── InactivePage.jsx        # Error details screen for dead or disabled links
   │
   ├── store/
   │   └── store.js                # Combined Redux Toolkit store configurations
   │
-  ├── App.jsx                     # Router mappings
+  ├── App.jsx                     # Global providers routing
   └── main.jsx                    # Core DOM mounting
 ```
 
@@ -100,6 +119,7 @@ frontend/src/
 ### Prerequisites
 - Node.js (v18+)
 - MongoDB (Local instance or MongoDB Atlas Connection string)
+- Google Developer Account (For Google OAuth Client ID credentials)
 
 ### 1. Backend Setup
 1. Navigate to the backend directory:
@@ -114,9 +134,10 @@ frontend/src/
    ```env
    PORT=8000
    MONGO_URL=your_mongodb_connection_string
-   BASE_URL=http://localhost:8000
    NODE_ENV=development
+   JWT_SECRET=your_custom_jwt_signing_secret
    IP_SALT=custom_unique_hash_salt
+   GOOGLE_CLIENT_ID=your_google_oauth_client_id
    ```
 4. Start the server in hot-reload mode:
    ```bash
@@ -133,91 +154,27 @@ frontend/src/
    ```bash
    npm install
    ```
-3. Start the Vite hot-reloading dev server:
+3. Create a `.env` configuration file in `/frontend` and define the client-side environment:
+   ```env
+   VITE_GOOGLE_CLIENT_ID=your_google_oauth_client_id
+   ```
+4. Start the Vite hot-reloading dev server:
    ```bash
    npm run dev
    ```
    *The client will run on `http://localhost:5173`. Any requests directed to `/api/*` are automatically proxied to the backend running on port 8000.*
 
-### 3. Production Deployment Build
-To package and serve the full application locally from the single backend port:
-1. Compile the frontend production bundle:
-   ```bash
-   cd frontend
-   npm run build
-   ```
-   *This generates a compiled distribution folder in `/frontend/dist`.*
-2. Start the backend production server:
-   ```bash
-   cd ../backend
-   NODE_ENV=production npm start
-   ```
-   *Navigate to `http://localhost:8000` in your browser. The backend will statically host the frontend files and handle the routing and redirects.*
+---
+
+## CI/CD Pipeline (GitHub Actions)
+
+This repository includes two separate GitHub Actions pipelines located under `.github/workflows/` to automatically audit, lint, and build commits:
+
+- **Frontend pipeline** ([.github/workflows/frontend-ci.yml](.github/workflows/frontend-ci.yml)): Monitors edits under `/frontend`, installs dependencies, runs ESLint audits, and triggers a Vite build checking for syntax or compilation errors.
+- **Backend pipeline** ([.github/workflows/backend-ci.yml](.github/workflows/backend-ci.yml)): Monitors edits under `/backend`, installs dependencies, and runs Node checks to verify syntax consistency.
 
 ---
 
-## Backend API Specification
+## Deployment Guide
 
-All API endpoints return standard JSON responses:
-```json
-{
-  "success": true,
-  "message": "Action description",
-  "data": { ... }
-}
-```
-
-### 1. Shorten URL
-- **Endpoint**: `POST /api/url/shorten`
-- **Rate Limit**: 100 requests / minute
-- **Body Parameters**:
-  | Parameter | Type | Required | Description |
-  | :--- | :--- | :--- | :--- |
-  | `originalUrl` | String | Yes | The long URL destination |
-  | `customAlias` | String | No | Custom code segment (3-30 chars, alphanumeric/hyphens) |
-  | `expirationDate` | DateString | No | ISO datetime indicating link self-destruction |
-  | `title` | String | No | Custom display label |
-  | `password` | String | No | Password required for client redirect |
-
-### 2. Update URL Details
-- **Endpoint**: `PUT /api/url/:shortCode`
-- **Rate Limit**: 100 requests / minute
-- **Body Parameters**:
-  | Parameter | Type | Required | Description |
-  | :--- | :--- | :--- | :--- |
-  | `originalUrl` | String | No | Modify link destination |
-  | `expirationDate` | DateString/Null| No | Update or clear (`null`) expiration date |
-  | `isActive` | Boolean | No | Toggle redirect availability |
-  | `title` | String | No | Update display label |
-  | `password` | String/Null | No | Change or clear (`null`) password restriction |
-
-### 3. Delete URL
-- **Endpoint**: `DELETE /api/url/:shortCode`
-- **Rate Limit**: 100 requests / minute
-
-### 4. Fetch Link Analytics
-- **Endpoint**: `GET /api/url/analytics/:shortCode`
-- **Rate Limit**: 100 requests / minute
-- **Returns**: Contains aggregated metrics arrays for operating systems, browsers, referrers, device models, and date click timeline logs.
-
-### 5. Startup Batch Sync
-- **Endpoint**: `POST /api/url/batch`
-- **Rate Limit**: 100 requests / minute
-- **Body Parameters**:
-  ```json
-  {
-    "shortCodes": ["alias1", "code2", "promo3"]
-  }
-  ```
-- **Returns**: Lists current status, titles, click counts, password protection, and expiration parameters for all requested codes.
-
-### 6. Verify Lock Password
-- **Endpoint**: `POST /api/url/verify-password/:shortCode`
-- **Rate Limit**: 100 requests / minute
-- **Body Parameters**:
-  ```json
-  {
-    "password": "user_entered_password"
-  }
-  ```
-- **Returns**: Validates entry. On match, registers redirect analytics and returns target `originalUrl` to the client.
+For a detailed step-by-step guide on how to deploy this application to production (Vite React frontend on Netlify, Node Express backend on Render, and MongoDB database on MongoDB Atlas), please refer to the [DEPLOYMENT.md](DEPLOYMENT.md) guide.

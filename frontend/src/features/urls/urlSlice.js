@@ -1,20 +1,28 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
+import { checkSession, registerUser, loginUser, googleLogin, logoutUser } from "../auth/authSlice.js";
 
 const API_BASE = "/api/url";
 
 const loadSavedLinks = () => {
   try {
     const saved = localStorage.getItem("shortened_links");
-    return saved ? JSON.parse(saved) : [];
+    const parsed = saved ? JSON.parse(saved) : [];
+    return parsed.slice(0, 10); // Cap history to 10 items
   } catch (e) {
     return [];
   }
 };
 
-const saveLinks = (links) => {
+const saveLinks = (links, isLoggedIn = false) => {
+  if (isLoggedIn) {
+    try {
+      localStorage.removeItem("shortened_links");
+    } catch (e) { }
+    return;
+  }
   try {
     localStorage.setItem("shortened_links", JSON.stringify(links));
-  } catch (e) {}
+  } catch (e) { }
 };
 
 export const shortenUrl = createAsyncThunk(
@@ -101,6 +109,22 @@ export const fetchBatchUrls = createAsyncThunk(
   }
 );
 
+export const fetchMyLinks = createAsyncThunk(
+  "urls/fetchMyLinks",
+  async (_, { rejectWithValue }) => {
+    try {
+      const response = await fetch(`${API_BASE}/my-links`);
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        return rejectWithValue(data.message || "Failed to fetch your saved links.");
+      }
+      return data.data;
+    } catch (error) {
+      return rejectWithValue(error.message || "Server connection error.");
+    }
+  }
+);
+
 const urlSlice = createSlice({
   name: "urls",
   initialState: {
@@ -108,6 +132,7 @@ const urlSlice = createSlice({
     loading: false,
     error: null,
     lastCreated: null,
+    isLoggedIn: false,
   },
   reducers: {
     clearError: (state) => {
@@ -127,8 +152,12 @@ const urlSlice = createSlice({
       .addCase(shortenUrl.fulfilled, (state, action) => {
         state.loading = false;
         state.lastCreated = action.payload;
-        state.items = [action.payload, ...state.items.filter((i) => i.shortCode !== action.payload.shortCode)];
-        saveLinks(state.items);
+        let newItems = [action.payload, ...state.items.filter((i) => i.shortCode !== action.payload.shortCode)];
+        if (!state.isLoggedIn) {
+          newItems = newItems.slice(0, 10); // Cap guest history
+        }
+        state.items = newItems;
+        saveLinks(state.items, state.isLoggedIn);
       })
       .addCase(shortenUrl.rejected, (state, action) => {
         state.loading = false;
@@ -144,7 +173,7 @@ const urlSlice = createSlice({
         state.items = state.items.map((item) =>
           item.shortCode === action.payload.shortCode ? { ...item, ...action.payload } : item
         );
-        saveLinks(state.items);
+        saveLinks(state.items, state.isLoggedIn);
       })
       .addCase(updateUrl.rejected, (state, action) => {
         state.loading = false;
@@ -158,7 +187,7 @@ const urlSlice = createSlice({
       .addCase(deleteUrl.fulfilled, (state, action) => {
         state.loading = false;
         state.items = state.items.filter((item) => item.shortCode !== action.payload);
-        saveLinks(state.items);
+        saveLinks(state.items, state.isLoggedIn);
       })
       .addCase(deleteUrl.rejected, (state, action) => {
         state.loading = false;
@@ -172,16 +201,70 @@ const urlSlice = createSlice({
       .addCase(fetchBatchUrls.fulfilled, (state, action) => {
         state.loading = false;
         const fetchedMap = new Map(action.payload.map((item) => [item.shortCode, item]));
-        state.items = state.items
-          .filter((localItem) => fetchedMap.has(localItem.shortCode))
-          .map((localItem) => {
-            return { ...localItem, ...fetchedMap.get(localItem.shortCode) };
+        if (state.isLoggedIn) {
+          // Merge batch adopted links without discarding other profile links
+          const updatedItems = state.items.map((item) => {
+            if (fetchedMap.has(item.shortCode)) {
+              return { ...item, ...fetchedMap.get(item.shortCode) };
+            }
+            return item;
           });
-        saveLinks(state.items);
+          const existingCodes = new Set(state.items.map((i) => i.shortCode));
+          const newItems = action.payload.filter((i) => !existingCodes.has(i.shortCode));
+          state.items = [...newItems, ...updatedItems];
+        } else {
+          // Guest mode: Keep only local storage links present on the server
+          state.items = state.items
+            .filter((localItem) => fetchedMap.has(localItem.shortCode))
+            .map((localItem) => {
+              return { ...localItem, ...fetchedMap.get(localItem.shortCode) };
+            });
+        }
+        saveLinks(state.items, state.isLoggedIn);
       })
       .addCase(fetchBatchUrls.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload;
+      })
+      // Fetch My Links (user profile links)
+      .addCase(fetchMyLinks.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchMyLinks.fulfilled, (state, action) => {
+        state.loading = false;
+        const serverMap = new Map(action.payload.map((item) => [item.shortCode, item]));
+        const localFiltered = state.items.filter((item) => !serverMap.has(item.shortCode));
+        state.items = [...action.payload, ...localFiltered];
+        saveLinks(state.items, state.isLoggedIn);
+      })
+      .addCase(fetchMyLinks.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      // Auth Integration Cases
+      .addCase(checkSession.fulfilled, (state, action) => {
+        state.isLoggedIn = !!action.payload;
+        if (state.isLoggedIn) {
+          saveLinks([], true);
+        }
+      })
+      .addCase(registerUser.fulfilled, (state, action) => {
+        state.isLoggedIn = true;
+        saveLinks([], true);
+      })
+      .addCase(loginUser.fulfilled, (state, action) => {
+        state.isLoggedIn = true;
+        saveLinks([], true);
+      })
+      .addCase(googleLogin.fulfilled, (state, action) => {
+        state.isLoggedIn = true;
+        saveLinks([], true);
+      })
+      .addCase(logoutUser.fulfilled, (state) => {
+        state.isLoggedIn = false;
+        state.items = [];
+        saveLinks([], false);
       });
   },
 });

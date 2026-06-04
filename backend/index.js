@@ -1,17 +1,18 @@
+import "dotenv/config";
 import express from "express";
 import cors from "cors";
-import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
 import helmetLib from "helmet";
 
+import cookieParser from "cookie-parser";
+
 import { connectDB } from "./src/db/db.js";
 import { urlRoutes } from "./src/routes/urlRoutes.js";
+import { authRoutes } from "./src/routes/authRoutes.js";
 import { redirectToOriginal } from "./src/controllers/urlController.js";
 import { redirectLimiter } from "./src/middleware/rateLimiter.js";
 import { errorHandler } from "./src/middleware/errorHandler.js";
-
-dotenv.config();
 const PORT = process.env.PORT || 8000;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -21,7 +22,11 @@ const app = express();
 app.use(helmetLib({
   contentSecurityPolicy: false,
 }));
-app.use(cors());
+app.use(cors({
+  origin: ["http://localhost:5173", "http://localhost:8000"],
+  credentials: true,
+}));
+app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.set("trust proxy", 1);
@@ -29,6 +34,7 @@ app.set("trust proxy", 1);
 app.use(express.static(path.join(__dirname, "../frontend/dist")));
 
 app.get("/:shortCode", redirectLimiter, redirectToOriginal);
+app.use("/api/auth", authRoutes);
 app.use("/api/url", urlRoutes);
 
 app.get("*splat", (req, res, next) => {
