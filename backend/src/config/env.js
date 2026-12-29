@@ -15,7 +15,7 @@ export const config = {
   ),
   FRONTEND_URL: stripTrailingSlash(
     process.env.FRONTEND_URL ||
-      (isProduction ? "https://trimlyapi.netlify.app" : "http://localhost:5173")
+      (isProduction ? "https://trimlyshortner.netlify.app" : "http://localhost:5173")
   ),
   COOKIE_NAME: "token",
 };
@@ -27,6 +27,7 @@ export function getAllowedOrigins() {
     "http://localhost:8000",
     "http://127.0.0.1:5173",
     "https://trimly-api-hs38.onrender.com",
+    "https://trimlyshortner.netlify.app",
     "https://trimlyapi.netlify.app",
   ];
 

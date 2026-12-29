@@ -1,6 +1,6 @@
 # Trimly - Production Deployment Guide
 
-This guide describes how to deploy Trimly to production with the **Node.js/Express backend** on Render (`https://trimly-api-hs38.onrender.com`), the **Vite/React frontend** on Netlify (`https://trimlyapi.netlify.app`), and **MongoDB Atlas**.
+This guide describes how to deploy Trimly to production with the **Node.js/Express backend** on Render (`https://trimly-api-hs38.onrender.com`), the **Vite/React frontend** on Netlify (`https://trimlyshortner.netlify.app`), and **MongoDB Atlas**.
 
 ---
 
@@ -28,7 +28,7 @@ This guide describes how to deploy Trimly to production with the **Node.js/Expre
    - `JWT_SECRET`: Long random signing secret
    - `IP_SALT`: Long random hashing salt
    - `BASE_URL`: `https://trimly-api-hs38.onrender.com`
-   - `FRONTEND_URL`: `https://trimlyapi.netlify.app`
+   - `FRONTEND_URL`: `https://trimlyshortner.netlify.app`
    - `CORS_ORIGINS`: *(optional)* comma-separated extra allowed origins
    - `GOOGLE_CLIENT_ID`: *(optional)* Google OAuth Client ID
 

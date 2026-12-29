@@ -42,7 +42,7 @@ app.use(
         return callback(null, true);
       }
       // Allow Netlify deploy previews for the same project
-      if (/^https:\/\/[a-z0-9-]+--trimlyapi\.netlify\.app$/i.test(cleanOrigin)) {
+      if (/^https:\/\/[a-z0-9-]+--(trimlyshortner|trimlyapi)\.netlify\.app$/i.test(cleanOrigin)) {
         return callback(null, true);
       }
       return callback(null, false);
