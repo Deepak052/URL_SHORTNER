@@ -1,23 +1,13 @@
 # Trimly - Production Deployment Guide
 
-This guide provides step-by-step instructions for deploying Trimly to production: the **Node.js/Express backend** on Render, the **Vite/React frontend** on Netlify, and the **MongoDB database** on MongoDB Atlas.
-
----
-
-## Prerequisites
-- A GitHub repository containing the Trimly codebase.
-- A [MongoDB Atlas](https://www.mongodb.com/cloud/atlas) account.
-- A [Render](https://render.com/) account.
-- A [Netlify](https://www.netlify.com/) account.
-- A Google Cloud Console project with OAuth credentials configured.
+This guide describes how to deploy Trimly to production with the **Node.js/Express backend** on Render (`https://trimly-api-hs38.onrender.com`), the **Vite/React frontend** on Netlify (`https://trimlyapi.netlify.app`), and **MongoDB Atlas**.
 
 ---
 
 ## Step 1: Database Setup (MongoDB Atlas)
-1. Log in to **MongoDB Atlas** and create a new database cluster.
-2. Under **Network Access**, add a rule to allow connections from anywhere (`0.0.0.0/0`) since hosting platforms like Render use dynamic IP addresses.
-3. Under **Database Access**, create a database user with read and write permissions. Note the username and password.
-4. Click **Connect** -> **Drivers** -> Copy the connection string. Replace `<password>` with your database user's password:
+1. Create a cluster on [MongoDB Atlas](https://www.mongodb.com/cloud/atlas).
+2. Under **Network Access**, allow `0.0.0.0/0` (Render uses dynamic outbound IPs).
+3. Under **Database Access**, create a read/write user and copy your connection string:
    ```text
    mongodb+srv://<username>:<password>@cluster.mongodb.net/trimly?retryWrites=true&w=majority
    ```
@@ -25,48 +15,44 @@ This guide provides step-by-step instructions for deploying Trimly to production
 ---
 
 ## Step 2: Backend Deployment (Render)
-Express backend hosts the API endpoints and processes the redirections.
-
-1. Log in to **Render** and click **New +** -> **Web Service**.
-2. Connect your GitHub repository.
-3. Set the following configuration parameters:
-   * **Name**: `trimly-api` (or custom name)
-   * **Runtime**: `Node`
-   * **Root Directory**: `backend`
-   * **Build Command**: `npm install`
-   * **Start Command**: `node index.js`
-4. Under **Advanced**, click **Add Environment Variable** and add the following keys:
-   * `NODE_ENV`: `production`
-   * `PORT`: `10000` (Render's internal port mapping)
-   * `MONGO_URL`: *Your MongoDB Atlas connection string from Step 1*
-   * `JWT_SECRET`: *A secure random string (e.g. `your-long-secure-signing-key`)*
-   * `IP_SALT`: *A secure random string (e.g. `your-ip-anonymization-salt`)*
-   * `GOOGLE_CLIENT_ID`: *Your Google OAuth Client ID*
-5. Click **Create Web Service**.
-6. Once the build succeeds and the service is live, copy the service URL (e.g. `https://trimly-api.onrender.com`).
+1. Create a **Web Service** on [Render](https://render.com/) connected to this repository.
+2. Configure:
+   - **Root Directory**: `backend`
+   - **Build Command**: `npm install`
+   - **Start Command**: `node index.js`
+   - **Health Check Path**: `/api/health`
+3. Set Environment Variables (see [backend/.env.example](backend/.env.example)):
+   - `NODE_ENV`: `production`
+   - `PORT`: `10000`
+   - `MONGO_URL`: Your MongoDB Atlas connection string
+   - `JWT_SECRET`: Long random signing secret
+   - `IP_SALT`: Long random hashing salt
+   - `BASE_URL`: `https://trimly-api-hs38.onrender.com`
+   - `FRONTEND_URL`: `https://trimlyapi.netlify.app`
+   - `CORS_ORIGINS`: *(optional)* comma-separated extra allowed origins
+   - `GOOGLE_CLIENT_ID`: *(optional)* Google OAuth Client ID
 
 ---
 
 ## Step 3: Frontend Deployment (Netlify)
-Vite/React client is statically hosted on Netlify.
+1. Import the repository into [Netlify](https://www.netlify.com/).
+2. Configure:
+   - **Base Directory**: `frontend`
+   - **Build Command**: `npm run build`
+   - **Publish Directory**: `dist`
+3. Proxy & SPA routing are pre-configured in both [frontend/public/_redirects](frontend/public/_redirects) and [frontend/netlify.toml](frontend/netlify.toml) to proxy `/api/*` directly to `https://trimly-api-hs38.onrender.com/api/:splat`.
+4. Optional Environment Variables (see [frontend/.env.example](frontend/.env.example)):
+   - `VITE_API_URL`: Leave unset when using Netlify's `/api/*` proxy, or set to `https://trimly-api-hs38.onrender.com` for direct cross-origin requests.
+   - `VITE_GOOGLE_CLIENT_ID`: Your Google OAuth Client ID.
+5. In Google Cloud Console (if using Google Sign-In), add your Netlify URL to **Authorized JavaScript origins**.
 
-1. Log in to **Netlify** and click **Add new site** -> **Import an existing project**.
-2. Connect your GitHub repository.
-3. Set the following build and deploy settings:
-   * **Base Directory**: `frontend`
-   * **Build Command**: `npm run build`
-   * **Publish Directory**: `dist`
-4. Click **Add Environment Variable** and configure the client-side variable:
-   * `VITE_GOOGLE_CLIENT_ID`: *Your Google OAuth Client ID*
-5. **SPA Redirect Rules**:
-   * The project has a `_redirects` file pre-configured under `frontend/public/_redirects`. During compilation, Vite copies this file directly into the `/dist` root folder. 
-   * This handles SPA routes on refresh (e.g., redirecting `/p/:shortCode` back to `index.html` client-side).
-6. **Cross-Origin API Redirection (Proxying)**:
-   * To direct all client `/api/*` fetch queries from Netlify to your Render backend without CORS blocks, add a proxy mapping to the top of the [frontend/public/_redirects](frontend/public/_redirects) file:
-     ```text
-     /api/*  https://your-render-url.onrender.com/api/:splat  200
-     /*      /index.html                                     200
-     ```
-     *(Replace `https://your-render-url.onrender.com` with the actual Render service URL copied from Step 2)*.
-7. Click **Deploy site**.
-8. Once live, open your Netlify site URL. Go to your Google Cloud Console and ensure your live Netlify site URL (e.g. `https://trimly.netlify.app`) is added to the **Authorized JavaScript origins** for your OAuth Client ID.
+---
+
+## Key Features & API Endpoints
+- **Health**: `GET /api/health`
+- **Auth**: `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/google`, `POST /api/auth/logout`, `GET /api/auth/me`, `PUT /api/auth/profile`
+- **URLs**: `POST /api/url/shorten`, `POST /api/url/bulk-shorten`, `GET /api/url/check-alias/:alias`, `GET /api/url/preview/:shortCode`, `GET /api/url/info/:shortCode`, `GET /api/url/stats/overview`, `GET /api/url/my-links`, `POST /api/url/batch`, `GET /api/url/analytics/:shortCode`, `POST /api/url/verify-password/:shortCode`, `PUT /api/url/:shortCode`, `DELETE /api/url/:shortCode`
+- **Link-in-Bio Collections**: `GET /api/collections`, `POST /api/collections`, `PUT /api/collections/:id`, `DELETE /api/collections/:id`, `GET /api/collections/public/:slug`
+- **Short URL Redirects**: `GET /:shortCode` (supports 301/302, expiration, max clicks, password lock, and anonymized click analytics)
+
+> **Authentication note:** Auth uses both `HttpOnly` cookies (`SameSite=None; Secure` in production) and an `Authorization: Bearer <token>` fallback so sessions work reliably across all browsers.

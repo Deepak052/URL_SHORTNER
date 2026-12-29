@@ -1,4 +1,4 @@
-import React from "react";
+import { parseLocalDate } from "../../../utils/api.js";
 
 export default function ClicksTimeline({ dailyClicks = [] }) {
   if (!dailyClicks || dailyClicks.length === 0) {
@@ -9,10 +9,8 @@ export default function ClicksTimeline({ dailyClicks = [] }) {
     );
   }
 
-  // Find max clicks to scale
   const maxClicks = Math.max(...dailyClicks.map((d) => d.clicks), 0);
-  
-  // Height & padding configurations
+
   const height = 120;
   const width = 500;
   const padding = 15;
@@ -20,33 +18,44 @@ export default function ClicksTimeline({ dailyClicks = [] }) {
   const chartHeight = height - padding * 2;
   const chartWidth = width - padding * 2;
 
-  // Calculate points
   const points = dailyClicks.map((d, index) => {
-    const x = padding + (index / Math.max(dailyClicks.length - 1, 1)) * chartWidth;
+    const x =
+      dailyClicks.length === 1
+        ? padding + chartWidth / 2
+        : padding + (index / (dailyClicks.length - 1)) * chartWidth;
     const y = padding + chartHeight - (maxClicks > 0 ? (d.clicks / maxClicks) * chartHeight : 0);
     return { x, y, ...d };
   });
 
-  // Construct SVG path for area and line
-  let linePath = "";
-  let areaPath = "";
+  let linePath;
+  let areaPath;
 
-  if (points.length > 0) {
-    if (points.length === 1) {
-      // Just a single point, draw a flat line or dot
-      linePath = `M ${padding} ${points[0].y} L ${width - padding} ${points[0].y}`;
-      areaPath = `M ${padding} ${points[0].y} L ${width - padding} ${points[0].y} L ${width - padding} ${height - padding} L ${padding} ${height - padding} Z`;
-    } else {
-      linePath = `M ${points[0].x} ${points[0].y} ` + points.slice(1).map((p) => `L ${p.x} ${p.y}`).join(" ");
-      areaPath = `${linePath} L ${points[points.length - 1].x} ${height - padding} L ${points[0].x} ${height - padding} Z`;
-    }
+  if (points.length === 1) {
+    linePath = `M ${padding} ${points[0].y} L ${width - padding} ${points[0].y}`;
+    areaPath = `M ${padding} ${points[0].y} L ${width - padding} ${points[0].y} L ${width - padding} ${height - padding} L ${padding} ${height - padding} Z`;
+  } else {
+    linePath =
+      `M ${points[0].x} ${points[0].y} ` +
+      points
+        .slice(1)
+        .map((p) => `L ${p.x} ${p.y}`)
+        .join(" ");
+    areaPath = `${linePath} L ${points[points.length - 1].x} ${height - padding} L ${points[0].x} ${height - padding} Z`;
   }
+
+  const formatLabel = (dateStr) => {
+    const d = parseLocalDate(dateStr);
+    if (!d) return "";
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  };
 
   return (
     <div className="space-y-2">
       <div className="flex justify-between items-center text-[10px] text-slate-500 font-semibold uppercase tracking-wider">
-        <span>Clicks Timeline (Last 30 Days)</span>
-        <span className="text-indigo-400 font-bold">Peak: {maxClicks} click{maxClicks !== 1 ? 's' : ''}/day</span>
+        <span>Clicks Timeline (30 Days)</span>
+        <span className="text-indigo-400 font-bold">
+          Peak: {maxClicks} click{maxClicks !== 1 ? "s" : ""}/day
+        </span>
       </div>
 
       <div className="bg-slate-950/40 border border-slate-900/60 rounded-2xl p-4 shadow-inner">
@@ -69,39 +78,62 @@ export default function ClicksTimeline({ dailyClicks = [] }) {
                 </linearGradient>
               </defs>
 
-              {/* Horizontal Grid Lines */}
-              <line x1={padding} y1={padding} x2={width - padding} y2={padding} stroke="#1e293b" strokeDasharray="3" />
-              <line x1={padding} y1={padding + chartHeight / 2} x2={width - padding} y2={padding + chartHeight / 2} stroke="#1e293b" strokeDasharray="3" />
-              <line x1={padding} y1={height - padding} x2={width - padding} y2={height - padding} stroke="#1e293b" />
+              <line
+                x1={padding}
+                y1={padding}
+                x2={width - padding}
+                y2={padding}
+                stroke="#1e293b"
+                strokeDasharray="3"
+              />
+              <line
+                x1={padding}
+                y1={padding + chartHeight / 2}
+                x2={width - padding}
+                y2={padding + chartHeight / 2}
+                stroke="#1e293b"
+                strokeDasharray="3"
+              />
+              <line
+                x1={padding}
+                y1={height - padding}
+                x2={width - padding}
+                y2={height - padding}
+                stroke="#1e293b"
+              />
 
-              {/* Area path */}
               <path d={areaPath} fill="url(#chartGradient)" />
+              <path
+                d={linePath}
+                fill="none"
+                stroke="url(#lineGradient)"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
 
-              {/* Line path */}
-              <path d={linePath} fill="none" stroke="url(#lineGradient)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-
-              {/* Data points dots */}
               {points.map((p, i) => (
                 <g key={i} className="group cursor-pointer">
-                  <circle 
-                    cx={p.x} 
-                    cy={p.y} 
-                    r="4" 
-                    fill="#0f172a" 
-                    stroke="#8b5cf6" 
-                    strokeWidth="2.5" 
-                    className="transition-all hover:scale-150 hover:fill-indigo-500 duration-200" 
+                  <circle
+                    cx={p.x}
+                    cy={p.y}
+                    r="4.5"
+                    fill="#0f172a"
+                    stroke="#8b5cf6"
+                    strokeWidth="2.5"
+                    className="transition-all hover:fill-indigo-500 duration-200"
                   />
-                  <title>{`${p.date}: ${p.clicks} clicks`}</title>
+                  <title>{`${formatLabel(p.date)}: ${p.clicks} click${p.clicks !== 1 ? "s" : ""}`}</title>
                 </g>
               ))}
             </svg>
-            
-            {/* Timeline X-Axis Dates */}
-            <div className="flex justify-between text-[8px] font-bold text-slate-500 mt-2 px-1">
-              <span>{points[0]?.date ? new Date(points[0].date).toLocaleDateString(undefined, {month: 'short', day: 'numeric'}) : ''}</span>
-              <span>{points[Math.floor(points.length / 2)]?.date ? new Date(points[Math.floor(points.length / 2)].date).toLocaleDateString(undefined, {month: 'short', day: 'numeric'}) : ''}</span>
-              <span>{points[points.length - 1]?.date ? new Date(points[points.length - 1].date).toLocaleDateString(undefined, {month: 'short', day: 'numeric'}) : ''}</span>
+
+            <div className="flex justify-between text-[9px] font-bold text-slate-500 mt-2 px-1">
+              <span>{formatLabel(points[0]?.date)}</span>
+              {points.length > 2 && (
+                <span>{formatLabel(points[Math.floor(points.length / 2)]?.date)}</span>
+              )}
+              {points.length > 1 && <span>{formatLabel(points[points.length - 1]?.date)}</span>}
             </div>
           </div>
         )}

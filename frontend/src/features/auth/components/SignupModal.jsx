@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { registerUser, clearAuthError } from "../authSlice.js";
 import Modal from "../../../components/common/Modal.jsx";
@@ -8,6 +8,16 @@ import Alert from "../../../components/common/Alert.jsx";
 import { Mail, Lock, UserPlus, Type } from "lucide-react";
 
 export default function SignupModal({ isOpen, onClose, onSwitchToLogin }) {
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title="Create Your Trimly Account">
+      {isOpen && (
+        <SignupModalForm onClose={onClose} onSwitchToLogin={onSwitchToLogin} />
+      )}
+    </Modal>
+  );
+}
+
+function SignupModalForm({ onClose, onSwitchToLogin }) {
   const dispatch = useDispatch();
   const { loading, error } = useSelector((state) => state.auth);
 
@@ -17,14 +27,8 @@ export default function SignupModal({ isOpen, onClose, onSwitchToLogin }) {
   const [validationError, setValidationError] = useState("");
 
   useEffect(() => {
-    if (isOpen) {
-      dispatch(clearAuthError());
-      setName("");
-      setEmail("");
-      setPassword("");
-      setValidationError("");
-    }
-  }, [isOpen]);
+    dispatch(clearAuthError());
+  }, [dispatch]);
 
   const handleRegister = (e) => {
     e.preventDefault();
@@ -44,8 +48,7 @@ export default function SignupModal({ isOpen, onClose, onSwitchToLogin }) {
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Create Your Trimly Account">
-      <div className="space-y-5">
+    <div className="space-y-5">
         {(error || validationError) && (
           <Alert type="error" onClose={() => {
             dispatch(clearAuthError());
@@ -102,6 +105,5 @@ export default function SignupModal({ isOpen, onClose, onSwitchToLogin }) {
           </button>
         </div>
       </div>
-    </Modal>
   );
 }

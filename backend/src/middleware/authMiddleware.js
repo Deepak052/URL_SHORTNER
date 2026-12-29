@@ -1,15 +1,25 @@
 import jwt from "jsonwebtoken";
 import { User } from "../models/userModel.js";
 import { AppError } from "./errorHandler.js";
+import { config } from "../config/env.js";
 
-const JWT_SECRET = process.env.JWT_SECRET || "trimly_secret_jwt_key_123";
+function extractToken(req) {
+  if (req.cookies && req.cookies[config.COOKIE_NAME]) {
+    return req.cookies[config.COOKIE_NAME];
+  }
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer && bearer !== "null" && bearer !== "undefined") {
+      return bearer;
+    }
+  }
+  return null;
+}
 
 export const optionalAuth = async (req, res, next) => {
   try {
-    let token = null;
-    if (req.cookies && req.cookies.token) {
-      token = req.cookies.token;
-    }
+    const token = extractToken(req);
 
     if (!token) {
       req.user = null;
@@ -17,13 +27,13 @@ export const optionalAuth = async (req, res, next) => {
     }
 
     try {
-      const decoded = jwt.verify(token, JWT_SECRET);
+      const decoded = jwt.verify(token, config.JWT_SECRET);
       const user = await User.findById(decoded.id).select("-password");
       req.user = user || null;
-    } catch (err) {
+    } catch {
       req.user = null;
     }
-    
+
     return next();
   } catch (error) {
     next(error);

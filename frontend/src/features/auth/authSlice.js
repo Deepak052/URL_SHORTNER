@@ -1,36 +1,35 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
+import { apiFetch, setAuthToken } from "../../utils/api.js";
 
 const API_BASE = "/api/auth";
 
-export const checkSession = createAsyncThunk(
-  "auth/checkSession",
-  async (_, { rejectWithValue }) => {
-    try {
-      const response = await fetch(`${API_BASE}/me`);
-      const data = await response.json();
-      if (!response.ok || !data.success) {
-        return null;
-      }
-      return data.data; // user object or null
-    } catch (error) {
+export const checkSession = createAsyncThunk("auth/checkSession", async () => {
+  try {
+    const { response, data } = await apiFetch(`${API_BASE}/me`);
+    if (!response.ok || !data?.success) {
       return null;
     }
+    if (!data.data) {
+      setAuthToken(null);
+    }
+    return data.data;
+  } catch {
+    return null;
   }
-);
+});
 
 export const registerUser = createAsyncThunk(
   "auth/registerUser",
   async ({ name, email, password }, { rejectWithValue }) => {
     try {
-      const response = await fetch(`${API_BASE}/register`, {
+      const { response, data } = await apiFetch(`${API_BASE}/register`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, email, password }),
       });
-      const data = await response.json();
-      if (!response.ok || !data.success) {
-        return rejectWithValue(data.message || "Failed to register account.");
+      if (!response.ok || !data?.success) {
+        return rejectWithValue(data?.message || "Failed to register account.");
       }
+      if (data.token) setAuthToken(data.token);
       return data.data;
     } catch (error) {
       return rejectWithValue(error.message || "Server connection error.");
@@ -42,15 +41,14 @@ export const loginUser = createAsyncThunk(
   "auth/loginUser",
   async ({ email, password }, { rejectWithValue }) => {
     try {
-      const response = await fetch(`${API_BASE}/login`, {
+      const { response, data } = await apiFetch(`${API_BASE}/login`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
-      const data = await response.json();
-      if (!response.ok || !data.success) {
-        return rejectWithValue(data.message || "Invalid credentials.");
+      if (!response.ok || !data?.success) {
+        return rejectWithValue(data?.message || "Invalid credentials.");
       }
+      if (data.token) setAuthToken(data.token);
       return data.data;
     } catch (error) {
       return rejectWithValue(error.message || "Server connection error.");
@@ -62,14 +60,31 @@ export const googleLogin = createAsyncThunk(
   "auth/googleLogin",
   async ({ credential }, { rejectWithValue }) => {
     try {
-      const response = await fetch(`${API_BASE}/google`, {
+      const { response, data } = await apiFetch(`${API_BASE}/google`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ credential }),
       });
-      const data = await response.json();
-      if (!response.ok || !data.success) {
-        return rejectWithValue(data.message || "Google authentication failed.");
+      if (!response.ok || !data?.success) {
+        return rejectWithValue(data?.message || "Google authentication failed.");
+      }
+      if (data.token) setAuthToken(data.token);
+      return data.data;
+    } catch (error) {
+      return rejectWithValue(error.message || "Server connection error.");
+    }
+  }
+);
+
+export const updateProfile = createAsyncThunk(
+  "auth/updateProfile",
+  async ({ name, currentPassword, newPassword }, { rejectWithValue }) => {
+    try {
+      const { response, data } = await apiFetch(`${API_BASE}/profile`, {
+        method: "PUT",
+        body: JSON.stringify({ name, currentPassword, newPassword }),
+      });
+      if (!response.ok || !data?.success) {
+        return rejectWithValue(data?.message || "Failed to update profile.");
       }
       return data.data;
     } catch (error) {
@@ -78,27 +93,22 @@ export const googleLogin = createAsyncThunk(
   }
 );
 
-export const logoutUser = createAsyncThunk(
-  "auth/logoutUser",
-  async (_, { rejectWithValue }) => {
-    try {
-      const response = await fetch(`${API_BASE}/logout`, { method: "POST" });
-      const data = await response.json();
-      if (!response.ok || !data.success) {
-        return rejectWithValue(data.message || "Logout failed.");
-      }
-      return null;
-    } catch (error) {
-      return rejectWithValue(error.message || "Server connection error.");
-    }
+export const logoutUser = createAsyncThunk("auth/logoutUser", async () => {
+  try {
+    await apiFetch(`${API_BASE}/logout`, { method: "POST" });
+  } catch {
+    // Still clear client session even if server is temporarily unreachable
+  } finally {
+    setAuthToken(null);
   }
-);
+  return null;
+});
 
 const authSlice = createSlice({
   name: "auth",
   initialState: {
     user: null,
-    loading: true, // starts true to check session on launch
+    loading: true,
     error: null,
   },
   reducers: {
@@ -108,7 +118,6 @@ const authSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      // Check session
       .addCase(checkSession.pending, (state) => {
         state.loading = true;
         state.error = null;
@@ -121,7 +130,6 @@ const authSlice = createSlice({
         state.loading = false;
         state.user = null;
       })
-      // Register
       .addCase(registerUser.pending, (state) => {
         state.loading = true;
         state.error = null;
@@ -134,7 +142,6 @@ const authSlice = createSlice({
         state.loading = false;
         state.error = action.payload;
       })
-      // Login
       .addCase(loginUser.pending, (state) => {
         state.loading = true;
         state.error = null;
@@ -147,7 +154,6 @@ const authSlice = createSlice({
         state.loading = false;
         state.error = action.payload;
       })
-      // Google Login
       .addCase(googleLogin.pending, (state) => {
         state.loading = true;
         state.error = null;
@@ -160,14 +166,22 @@ const authSlice = createSlice({
         state.loading = false;
         state.error = action.payload;
       })
-      // Logout
+      .addCase(updateProfile.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(updateProfile.fulfilled, (state, action) => {
+        state.loading = false;
+        state.user = action.payload;
+      })
+      .addCase(updateProfile.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
       .addCase(logoutUser.fulfilled, (state) => {
         state.loading = false;
         state.user = null;
-      })
-      .addCase(logoutUser.rejected, (state, action) => {
-        state.loading = false;
-        state.error = action.payload;
+        state.error = null;
       });
   },
 });

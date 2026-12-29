@@ -1,15 +1,6 @@
-import React, { createContext, useContext, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import Toast from "../components/common/Toast.jsx";
-
-const NotificationContext = createContext(null);
-
-export const useNotification = () => {
-  const context = useContext(NotificationContext);
-  if (!context) {
-    throw new Error("useNotification must be used within a NotificationProvider");
-  }
-  return context;
-};
+import { NotificationContext } from "./useNotification.js";
 
 export const NotificationProvider = ({ children }) => {
   const [toasts, setToasts] = useState([]);

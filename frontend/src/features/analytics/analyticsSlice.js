@@ -1,4 +1,5 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
+import { apiFetch } from "../../utils/api.js";
 
 const API_BASE = "/api/url";
 
@@ -6,10 +7,11 @@ export const fetchAnalytics = createAsyncThunk(
   "analytics/fetchAnalytics",
   async (shortCode, { rejectWithValue }) => {
     try {
-      const response = await fetch(`${API_BASE}/analytics/${shortCode}`);
-      const data = await response.json();
-      if (!response.ok || !data.success) {
-        return rejectWithValue(data.message || "Failed to fetch analytics.");
+      const { response, data } = await apiFetch(
+        `${API_BASE}/analytics/${encodeURIComponent(shortCode)}`
+      );
+      if (!response.ok || !data?.success) {
+        return rejectWithValue(data?.message || "Failed to fetch analytics.");
       }
       return data.data;
     } catch (error) {

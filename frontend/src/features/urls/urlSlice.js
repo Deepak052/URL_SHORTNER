@@ -1,5 +1,6 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import { checkSession, registerUser, loginUser, googleLogin, logoutUser } from "../auth/authSlice.js";
+import { apiFetch } from "../../utils/api.js";
 
 const API_BASE = "/api/url";
 
@@ -7,8 +8,8 @@ const loadSavedLinks = () => {
   try {
     const saved = localStorage.getItem("shortened_links");
     const parsed = saved ? JSON.parse(saved) : [];
-    return parsed.slice(0, 10); // Cap history to 10 items
-  } catch (e) {
+    return Array.isArray(parsed) ? parsed.slice(0, 10) : [];
+  } catch {
     return [];
   }
 };
@@ -17,32 +18,71 @@ const saveLinks = (links, isLoggedIn = false) => {
   if (isLoggedIn) {
     try {
       localStorage.removeItem("shortened_links");
-    } catch (e) { }
+    } catch {
+      // ignore
+    }
     return;
   }
   try {
     localStorage.setItem("shortened_links", JSON.stringify(links));
-  } catch (e) { }
+  } catch {
+    // ignore
+  }
 };
 
 export const shortenUrl = createAsyncThunk(
   "urls/shortenUrl",
-  async ({ originalUrl, customAlias, expirationDate, title, password }, { rejectWithValue }) => {
+  async (
+    {
+      originalUrl,
+      customAlias,
+      expirationDate,
+      title,
+      notes,
+      tags,
+      maxClicks,
+      redirectType,
+      utm,
+      password,
+    },
+    { rejectWithValue }
+  ) => {
     try {
-      const response = await fetch(`${API_BASE}/shorten`, {
+      const { response, data } = await apiFetch(`${API_BASE}/shorten`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           originalUrl,
           customAlias: customAlias || undefined,
           expirationDate: expirationDate || undefined,
           title: title || undefined,
+          notes: notes || undefined,
+          tags: Array.isArray(tags) && tags.length > 0 ? tags : undefined,
+          maxClicks: maxClicks ? Number(maxClicks) : undefined,
+          redirectType: redirectType ? Number(redirectType) : undefined,
+          utm: utm || undefined,
           password: password || undefined,
         }),
       });
-      const data = await response.json();
-      if (!response.ok || !data.success) {
-        return rejectWithValue(data.message || "Failed to shorten URL.");
+      if (!response.ok || !data?.success) {
+        return rejectWithValue(data?.message || "Failed to shorten URL.");
+      }
+      return data.data;
+    } catch (error) {
+      return rejectWithValue(error.message || "Server connection error.");
+    }
+  }
+);
+
+export const bulkShortenUrls = createAsyncThunk(
+  "urls/bulkShortenUrls",
+  async (urls, { rejectWithValue }) => {
+    try {
+      const { response, data } = await apiFetch(`${API_BASE}/bulk-shorten`, {
+        method: "POST",
+        body: JSON.stringify({ urls }),
+      });
+      if (!response.ok || !data?.success) {
+        return rejectWithValue(data?.message || "Failed to bulk shorten URLs.");
       }
       return data.data;
     } catch (error) {
@@ -53,18 +93,43 @@ export const shortenUrl = createAsyncThunk(
 
 export const updateUrl = createAsyncThunk(
   "urls/updateUrl",
-  async ({ shortCode, originalUrl, expirationDate, isActive, title, password }, { rejectWithValue }) => {
+  async (
+    {
+      shortCode,
+      newAlias,
+      originalUrl,
+      expirationDate,
+      isActive,
+      title,
+      notes,
+      tags,
+      maxClicks,
+      redirectType,
+      password,
+    },
+    { rejectWithValue }
+  ) => {
     try {
-      const response = await fetch(`${API_BASE}/${shortCode}`, {
+      const payload = {};
+      if (newAlias !== undefined) payload.newAlias = newAlias;
+      if (originalUrl !== undefined) payload.originalUrl = originalUrl;
+      if (expirationDate !== undefined) payload.expirationDate = expirationDate;
+      if (isActive !== undefined) payload.isActive = isActive;
+      if (title !== undefined) payload.title = title;
+      if (notes !== undefined) payload.notes = notes;
+      if (tags !== undefined) payload.tags = tags;
+      if (maxClicks !== undefined) payload.maxClicks = maxClicks;
+      if (redirectType !== undefined) payload.redirectType = redirectType;
+      if (password !== undefined) payload.password = password;
+
+      const { response, data } = await apiFetch(`${API_BASE}/${encodeURIComponent(shortCode)}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ originalUrl, expirationDate, isActive, title, password }),
+        body: JSON.stringify(payload),
       });
-      const data = await response.json();
-      if (!response.ok || !data.success) {
-        return rejectWithValue(data.message || "Failed to update URL.");
+      if (!response.ok || !data?.success) {
+        return rejectWithValue(data?.message || "Failed to update URL.");
       }
-      return data.data;
+      return { oldShortCode: shortCode, updated: data.data };
     } catch (error) {
       return rejectWithValue(error.message || "Server connection error.");
     }
@@ -75,12 +140,11 @@ export const deleteUrl = createAsyncThunk(
   "urls/deleteUrl",
   async (shortCode, { rejectWithValue }) => {
     try {
-      const response = await fetch(`${API_BASE}/${shortCode}`, {
+      const { response, data } = await apiFetch(`${API_BASE}/${encodeURIComponent(shortCode)}`, {
         method: "DELETE",
       });
-      const data = await response.json();
-      if (!response.ok || !data.success) {
-        return rejectWithValue(data.message || "Failed to delete URL.");
+      if (!response.ok || !data?.success) {
+        return rejectWithValue(data?.message || "Failed to delete URL.");
       }
       return shortCode;
     } catch (error) {
@@ -93,14 +157,12 @@ export const fetchBatchUrls = createAsyncThunk(
   "urls/fetchBatchUrls",
   async (shortCodes, { rejectWithValue }) => {
     try {
-      const response = await fetch(`${API_BASE}/batch`, {
+      const { response, data } = await apiFetch(`${API_BASE}/batch`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ shortCodes }),
       });
-      const data = await response.json();
-      if (!response.ok || !data.success) {
-        return rejectWithValue(data.message || "Failed to sync links.");
+      if (!response.ok || !data?.success) {
+        return rejectWithValue(data?.message || "Failed to sync links.");
       }
       return data.data;
     } catch (error) {
@@ -113,10 +175,24 @@ export const fetchMyLinks = createAsyncThunk(
   "urls/fetchMyLinks",
   async (_, { rejectWithValue }) => {
     try {
-      const response = await fetch(`${API_BASE}/my-links`);
-      const data = await response.json();
-      if (!response.ok || !data.success) {
-        return rejectWithValue(data.message || "Failed to fetch your saved links.");
+      const { response, data } = await apiFetch(`${API_BASE}/my-links`);
+      if (!response.ok || !data?.success) {
+        return rejectWithValue(data?.message || "Failed to fetch your saved links.");
+      }
+      return data.data;
+    } catch (error) {
+      return rejectWithValue(error.message || "Server connection error.");
+    }
+  }
+);
+
+export const fetchOverviewStats = createAsyncThunk(
+  "urls/fetchOverviewStats",
+  async (_, { rejectWithValue }) => {
+    try {
+      const { response, data } = await apiFetch(`${API_BASE}/stats/overview`);
+      if (!response.ok || !data?.success) {
+        return rejectWithValue(data?.message || "Failed to fetch overview stats.");
       }
       return data.data;
     } catch (error) {
@@ -129,7 +205,9 @@ const urlSlice = createSlice({
   name: "urls",
   initialState: {
     items: loadSavedLinks(),
+    overview: null,
     loading: false,
+    syncing: false,
     error: null,
     lastCreated: null,
     isLoggedIn: false,
@@ -152,9 +230,12 @@ const urlSlice = createSlice({
       .addCase(shortenUrl.fulfilled, (state, action) => {
         state.loading = false;
         state.lastCreated = action.payload;
-        let newItems = [action.payload, ...state.items.filter((i) => i.shortCode !== action.payload.shortCode)];
+        let newItems = [
+          action.payload,
+          ...state.items.filter((i) => i.shortCode !== action.payload.shortCode),
+        ];
         if (!state.isLoggedIn) {
-          newItems = newItems.slice(0, 10); // Cap guest history
+          newItems = newItems.slice(0, 10);
         }
         state.items = newItems;
         saveLinks(state.items, state.isLoggedIn);
@@ -163,16 +244,32 @@ const urlSlice = createSlice({
         state.loading = false;
         state.error = action.payload;
       })
-      // Update URL
+      // Bulk Shorten
+      .addCase(bulkShortenUrls.fulfilled, (state, action) => {
+        const created = action.payload.filter((r) => r.success && r.data).map((r) => r.data);
+        if (created.length > 0) {
+          const createdCodes = new Set(created.map((c) => c.shortCode));
+          state.items = [
+            ...created,
+            ...state.items.filter((i) => !createdCodes.has(i.shortCode)),
+          ];
+          saveLinks(state.items, state.isLoggedIn);
+        }
+      })
+      // Update URL (supports renaming shortCode!)
       .addCase(updateUrl.pending, (state) => {
         state.loading = true;
         state.error = null;
       })
       .addCase(updateUrl.fulfilled, (state, action) => {
         state.loading = false;
+        const { oldShortCode, updated } = action.payload;
         state.items = state.items.map((item) =>
-          item.shortCode === action.payload.shortCode ? { ...item, ...action.payload } : item
+          item.shortCode === oldShortCode ? { ...item, ...updated } : item
         );
+        if (state.lastCreated?.shortCode === oldShortCode) {
+          state.lastCreated = { ...state.lastCreated, ...updated };
+        }
         saveLinks(state.items, state.isLoggedIn);
       })
       .addCase(updateUrl.rejected, (state, action) => {
@@ -187,6 +284,9 @@ const urlSlice = createSlice({
       .addCase(deleteUrl.fulfilled, (state, action) => {
         state.loading = false;
         state.items = state.items.filter((item) => item.shortCode !== action.payload);
+        if (state.lastCreated?.shortCode === action.payload) {
+          state.lastCreated = null;
+        }
         saveLinks(state.items, state.isLoggedIn);
       })
       .addCase(deleteUrl.rejected, (state, action) => {
@@ -195,75 +295,73 @@ const urlSlice = createSlice({
       })
       // Fetch Batch URLs
       .addCase(fetchBatchUrls.pending, (state) => {
-        state.loading = true;
-        state.error = null;
+        state.syncing = true;
       })
       .addCase(fetchBatchUrls.fulfilled, (state, action) => {
-        state.loading = false;
+        state.syncing = false;
         const fetchedMap = new Map(action.payload.map((item) => [item.shortCode, item]));
         if (state.isLoggedIn) {
-          // Merge batch adopted links without discarding other profile links
-          const updatedItems = state.items.map((item) => {
-            if (fetchedMap.has(item.shortCode)) {
-              return { ...item, ...fetchedMap.get(item.shortCode) };
-            }
-            return item;
-          });
+          const updatedItems = state.items.map((item) =>
+            fetchedMap.has(item.shortCode) ? { ...item, ...fetchedMap.get(item.shortCode) } : item
+          );
           const existingCodes = new Set(state.items.map((i) => i.shortCode));
           const newItems = action.payload.filter((i) => !existingCodes.has(i.shortCode));
           state.items = [...newItems, ...updatedItems];
         } else {
-          // Guest mode: Keep only local storage links present on the server
           state.items = state.items
             .filter((localItem) => fetchedMap.has(localItem.shortCode))
-            .map((localItem) => {
-              return { ...localItem, ...fetchedMap.get(localItem.shortCode) };
-            });
+            .map((localItem) => ({ ...localItem, ...fetchedMap.get(localItem.shortCode) }));
         }
         saveLinks(state.items, state.isLoggedIn);
       })
       .addCase(fetchBatchUrls.rejected, (state, action) => {
-        state.loading = false;
+        state.syncing = false;
         state.error = action.payload;
       })
-      // Fetch My Links (user profile links)
+      // Fetch My Links
       .addCase(fetchMyLinks.pending, (state) => {
-        state.loading = true;
+        state.syncing = true;
         state.error = null;
       })
       .addCase(fetchMyLinks.fulfilled, (state, action) => {
-        state.loading = false;
+        state.syncing = false;
         const serverMap = new Map(action.payload.map((item) => [item.shortCode, item]));
         const localFiltered = state.items.filter((item) => !serverMap.has(item.shortCode));
         state.items = [...action.payload, ...localFiltered];
         saveLinks(state.items, state.isLoggedIn);
       })
       .addCase(fetchMyLinks.rejected, (state, action) => {
-        state.loading = false;
+        state.syncing = false;
         state.error = action.payload;
       })
-      // Auth Integration Cases
+      // Overview stats
+      .addCase(fetchOverviewStats.fulfilled, (state, action) => {
+        state.overview = action.payload;
+      })
+      // Auth integration
       .addCase(checkSession.fulfilled, (state, action) => {
-        state.isLoggedIn = !!action.payload;
+        state.isLoggedIn = Boolean(action.payload);
         if (state.isLoggedIn) {
           saveLinks([], true);
         }
       })
-      .addCase(registerUser.fulfilled, (state, action) => {
+      .addCase(registerUser.fulfilled, (state) => {
         state.isLoggedIn = true;
         saveLinks([], true);
       })
-      .addCase(loginUser.fulfilled, (state, action) => {
+      .addCase(loginUser.fulfilled, (state) => {
         state.isLoggedIn = true;
         saveLinks([], true);
       })
-      .addCase(googleLogin.fulfilled, (state, action) => {
+      .addCase(googleLogin.fulfilled, (state) => {
         state.isLoggedIn = true;
         saveLinks([], true);
       })
       .addCase(logoutUser.fulfilled, (state) => {
         state.isLoggedIn = false;
         state.items = [];
+        state.overview = null;
+        state.lastCreated = null;
         saveLinks([], false);
       });
   },

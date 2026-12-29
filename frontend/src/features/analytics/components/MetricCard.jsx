@@ -1,5 +1,3 @@
-import React from "react";
-
 export function MetricCard({ value, label, subtext }) {
   return (
     <div className="bg-slate-950/60 p-4 rounded-2xl border border-slate-900/60 text-center">
