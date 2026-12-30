@@ -5,7 +5,7 @@ import Button from "../../../components/common/Button.jsx";
 import Input from "../../../components/common/Input.jsx";
 import Alert from "../../../components/common/Alert.jsx";
 import { useNotification } from "../../../context/useNotification.js";
-import { apiFetch, getMinLocalDateTime } from "../../../utils/api.js";
+import { apiFetch, getMinLocalDateTime, displayShortUrl } from "../../../utils/api.js";
 import {
   Settings,
   Link2,
@@ -728,7 +728,7 @@ export default function UrlForm({ onLoginPrompt }) {
                 rel="noreferrer"
                 className="text-base font-bold text-indigo-200 hover:underline inline-flex items-center space-x-1.5 break-all"
               >
-                <span>{lastCreated.shortUrl}</span>
+                <span>{displayShortUrl(lastCreated.shortUrl)}</span>
                 <ExternalLink className="h-4 w-4 text-indigo-400 shrink-0" />
               </a>
               <p className="text-xs text-slate-400 truncate max-w-sm">

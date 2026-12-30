@@ -13,6 +13,10 @@ export const config = {
   BASE_URL: stripTrailingSlash(
     process.env.BASE_URL || "https://trimly-api-hs38.onrender.com"
   ),
+  SHORT_CODE_LENGTH: Math.min(
+    12,
+    Math.max(4, parseInt(process.env.SHORT_CODE_LENGTH || "4", 10) || 4)
+  ),
   FRONTEND_URL: stripTrailingSlash(
     process.env.FRONTEND_URL ||
       (isProduction ? "https://trimlyshortner.netlify.app" : "http://localhost:5173")

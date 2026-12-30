@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { updateUrl, deleteUrl } from "../urlSlice.js";
 import { fetchAnalytics, clearCurrentAnalytics } from "../../analytics/analyticsSlice.js";
 import { useNotification } from "../../../context/useNotification.js";
+import { displayShortUrl } from "../../../utils/api.js";
 import {
   Copy,
   Check,
@@ -83,7 +84,7 @@ export default function UrlItem({ item, onEditClick, onQRClick }) {
               rel="noreferrer"
               className="text-xs font-semibold text-indigo-300 hover:text-indigo-200 hover:underline flex items-center space-x-1"
             >
-              <span>{item.shortUrl}</span>
+              <span>{displayShortUrl(item.shortUrl)}</span>
               <ExternalLink className="h-3 w-3 inline" />
             </a>
 

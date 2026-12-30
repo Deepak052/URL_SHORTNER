@@ -11,7 +11,8 @@ import {
   appendUtmParams,
 } from "../utils/urlValidator.js";
 import { hashPassword, verifyPassword, hashIp } from "../utils/crypto.js";
-import { MAX_BULK_URLS } from "../utils/constants.js";
+import { MAX_BULK_URLS, RESERVED_WORDS } from "../utils/constants.js";
+import { config } from "../config/env.js";
 import { AppError } from "../middleware/errorHandler.js";
 import useragent from "useragent";
 
@@ -139,15 +140,17 @@ function parseUtm(utm) {
 }
 
 async function generateUniqueShortCode() {
-  let attempts = 0;
-  const maxAttempts = 6;
-  while (attempts < maxAttempts) {
-    const candidate = generateShortCode();
-    const existing = await Url.findOne({ shortUrl: candidate }).select("_id").lean();
-    if (!existing) {
-      return candidate;
+  const baseLength = config.SHORT_CODE_LENGTH || 4;
+  // Start as short as possible (e.g. 4 chars = 14.7M codes) and expand automatically on collisions
+  for (let len = baseLength; len <= Math.max(baseLength + 4, 8); len++) {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const candidate = generateShortCode(len);
+      if (RESERVED_WORDS.has(candidate.toLowerCase())) continue;
+      const existing = await Url.findOne({ shortUrl: candidate }).select("_id").lean();
+      if (!existing) {
+        return candidate;
+      }
     }
-    attempts++;
   }
   throw new AppError("Failed to generate a unique short URL code. Please try again.", 500);
 }

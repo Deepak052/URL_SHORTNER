@@ -27,7 +27,8 @@ This guide describes how to deploy Trimly to production with the **Node.js/Expre
    - `MONGO_URL`: Your MongoDB Atlas connection string
    - `JWT_SECRET`: Long random signing secret
    - `IP_SALT`: Long random hashing salt
-   - `BASE_URL`: `https://trimly-api-hs38.onrender.com`
+   - `BASE_URL`: `https://trimly-api-hs38.onrender.com` *(or your own short custom domain like `https://trm.ly` — see below)*
+   - `SHORT_CODE_LENGTH`: `4` *(default; auto-expands to 5/6+ on collision)*
    - `FRONTEND_URL`: `https://trimlyshortner.netlify.app`
    - `CORS_ORIGINS`: *(optional)* comma-separated extra allowed origins
    - `GOOGLE_CLIENT_ID`: *(optional)* Google OAuth Client ID
@@ -45,6 +46,14 @@ This guide describes how to deploy Trimly to production with the **Node.js/Expre
    - `VITE_API_URL`: Leave unset when using Netlify's `/api/*` proxy, or set to `https://trimly-api-hs38.onrender.com` for direct cross-origin requests.
    - `VITE_GOOGLE_CLIENT_ID`: Your Google OAuth Client ID.
 5. In Google Cloud Console (if using Google Sign-In), add your Netlify URL to **Authorized JavaScript origins**.
+
+---
+
+## Custom Short Domain (Bitly-style URLs)
+The shortest part you control in code is the short code (`4` characters by default, e.g. `/a9K2`). To remove the long `trimly-api-hs38.onrender.com` hostname:
+1. Buy or pick a short domain or subdomain (e.g. `trm.ly` or `go.yoursite.com`).
+2. Add it in **Render → `trimly-api` → Settings → Custom Domains** and follow the DNS instructions.
+3. Set `BASE_URL=https://trm.ly` in **Render → Environment** (no trailing slash). Every new link generated will look like `https://trm.ly/a9K2`.
 
 ---
 

@@ -1,6 +1,11 @@
 const TOKEN_STORAGE_KEY = "trimly_auth_token";
 export const PRODUCTION_BACKEND_URL = "https://trimly-api-hs38.onrender.com";
 
+export function displayShortUrl(shortUrl) {
+  if (!shortUrl || typeof shortUrl !== "string") return "";
+  return shortUrl.replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+}
+
 export const API_ORIGIN = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 
 export function apiUrl(path) {

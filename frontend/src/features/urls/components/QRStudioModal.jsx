@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useSelector } from "react-redux";
 import { useNotification } from "../../../context/useNotification.js";
+import { displayShortUrl } from "../../../utils/api.js";
 import Modal from "../../../components/common/Modal.jsx";
 import Button from "../../../components/common/Button.jsx";
 import { Lock, Download, Share2, Copy } from "lucide-react";
@@ -141,7 +142,7 @@ export default function QRStudioModal({ isOpen, onClose, urlItem, onLoginPrompt 
         </div>
 
         <div className="w-full flex items-center justify-between bg-slate-950/60 border border-slate-800 rounded-xl px-3 py-2 text-xs">
-          <span className="text-indigo-300 font-semibold truncate pr-2">{urlItem.shortUrl}</span>
+          <span className="text-indigo-300 font-semibold truncate pr-2">{displayShortUrl(urlItem.shortUrl)}</span>
           <button
             type="button"
             onClick={() => {

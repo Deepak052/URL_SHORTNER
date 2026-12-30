@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useDispatch } from "react-redux";
 import { bulkShortenUrls } from "../urlSlice.js";
 import { useNotification } from "../../../context/useNotification.js";
-import { downloadCsv } from "../../../utils/api.js";
+import { downloadCsv, displayShortUrl } from "../../../utils/api.js";
 import Button from "../../../components/common/Button.jsx";
 import Alert from "../../../components/common/Alert.jsx";
 import { Layers, Copy, Download, CheckCircle2, XCircle, Lock } from "lucide-react";
@@ -188,7 +188,7 @@ export default function BulkShortenPanel({ user, onLoginPrompt }) {
                   )}
                   <div className="min-w-0">
                     <div className="text-slate-200 font-semibold truncate">
-                      {row.success ? row.data.shortUrl : row.input}
+                      {row.success ? displayShortUrl(row.data.shortUrl) : row.input}
                     </div>
                     <div className="text-[10px] text-slate-400 truncate">
                       {row.success ? row.data.originalUrl : row.error}
